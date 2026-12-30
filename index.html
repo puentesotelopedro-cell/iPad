@@ -12,15 +12,17 @@
   #izq,#der{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:5vh 4vw;overflow:hidden}
   #izq{left:0;width:55%}
   #der{right:0;width:45%;background:#161b22}
-  #hora{font-size:15vw;font-weight:200;line-height:1}
+  #hora{font-size:13vw;font-weight:200;line-height:1}
   #fecha{font-size:3vw;color:#9da7b3;margin-top:1vh}
-  #clima{margin-top:10vh}
-  #temp{font-size:9vw;font-weight:200;line-height:1}
-  #cielo{font-size:3vw;margin-top:1vh}
-  #rango{font-size:2.2vw;color:#9da7b3;margin-top:1vh}
+  #clima{margin-top:3vh;height:7vw}
+  #temp{float:left;font-size:6vw;font-weight:200;line-height:1;margin-right:2vw}
+  #cielo{font-size:2.4vw;padding-top:.5vw}
+  #rango{font-size:1.8vw;color:#9da7b3;margin-top:1vh}
   h2{font-size:1.6vw;letter-spacing:.2em;color:#7ee2a8;margin:0 0 1.5vh}
   .ev{font-size:2.3vw;margin-bottom:2vh;line-height:1.25}
   .cuando{font-size:1.7vw;color:#9da7b3}
+  #foto{position:absolute;left:4vw;right:4vw;top:54vh;bottom:7vh;background:#161b22 no-repeat center center;-webkit-background-size:contain;background-size:contain;text-align:center;font-size:1.8vw;color:#6e7781}
+  #aviso{position:absolute;top:45%;left:0;right:0}
   #estado{position:absolute;left:4vw;bottom:2vh;font-size:1.4vw;color:#6e7781}
 </style>
 </head>
@@ -33,6 +35,7 @@
     <div id="cielo"></div>
     <div id="rango"></div>
   </div>
+  <div id="foto"><div id="aviso">Fotos</div></div>
   <div id="estado">Cargando…</div>
 </div>
 <div id="der"><div id="agenda"></div></div>
@@ -131,6 +134,30 @@
     document.body.appendChild(s);
   }
 
+  var fotoAnterior = '';
+  window.recibirFoto = function (f) {
+    if (f.src) {
+      fotoAnterior = f.id;
+      el('foto').style.backgroundImage = 'url("' + f.src + '")';
+      el('aviso').textContent = '';
+    } else if (f.vacia) {
+      el('foto').style.backgroundImage = 'none';
+      el('aviso').textContent = 'La carpeta de fotos está vacía';
+    } else if (!fotoAnterior) {
+      el('aviso').textContent = 'Fotos: ' + f.error;
+    }
+  };
+
+  function cambiarFoto() {
+    var viejo = el('jsonpFoto');
+    if (viejo) viejo.parentNode.removeChild(viejo);
+    var s = document.createElement('script');
+    s.id = 'jsonpFoto';
+    s.src = api + '?accion=foto&callback=recibirFoto&clave=' + encodeURIComponent(clave) +
+      '&anterior=' + encodeURIComponent(fotoAnterior) + '&t=' + new Date().getTime();
+    document.body.appendChild(s);
+  }
+
   function demo() {
     function a(dias, h, m) { var d = new Date(); d.setDate(d.getDate() + dias); d.setHours(h, m, 0, 0); return d.getTime(); }
     pintar({
@@ -149,6 +176,8 @@
   if (api) {
     actualizar();
     setInterval(actualizar, 5 * 60 * 1000);
+    cambiarFoto();
+    setInterval(cambiarFoto, 60 * 1000);
   } else {
     demo();
   }
