@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Panel">
+<title>Panel</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0d1117;color:#f0f3f6;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif}
+  #izq,#der{position:absolute;top:0;bottom:0;box-sizing:border-box;padding:5vh 4vw;overflow:hidden}
+  #izq{left:0;width:55%}
+  #der{right:0;width:45%;background:#161b22}
+  #hora{font-size:13vw;font-weight:200;line-height:1}
+  #fecha{font-size:3vw;color:#9da7b3;margin-top:1vh}
+  #clima{margin-top:3vh;height:7vw}
+  #temp{float:left;font-size:6vw;font-weight:200;line-height:1;margin-right:2vw}
+  #cielo{font-size:2.4vw;padding-top:.5vw}
+  #rango{font-size:1.8vw;color:#9da7b3;margin-top:1vh}
+  h2{font-size:1.6vw;letter-spacing:.2em;color:#7ee2a8;margin:0 0 1.5vh}
+  .ev{font-size:2.3vw;margin-bottom:2vh;line-height:1.25}
+  .cuando{font-size:1.7vw;color:#9da7b3}
+  #foto{position:absolute;left:4vw;right:4vw;top:54vh;bottom:7vh;background:#161b22 no-repeat center center;-webkit-background-size:contain;background-size:contain;text-align:center;font-size:1.8vw;color:#6e7781}
+  #aviso{position:absolute;top:45%;left:0;right:0}
+  #agenda{position:absolute;top:5vh;left:4vw;right:4vw;height:43vh;overflow:hidden}
+  #alarma{position:absolute;left:0;right:0;top:50vh;bottom:0;border-top:1px solid #30363d;text-align:center;padding-top:3vh}
+  #alarma h2{margin:0 0 1.5vh}
+  button{font-family:inherit;color:#f0f3f6;background:#30363d;border:0;border-radius:1vw;-webkit-appearance:none;-webkit-tap-highlight-color:transparent;cursor:pointer;padding:0}
+  .col{display:inline-block;vertical-align:middle;width:11vw}
+  .col button{width:9vw;height:7vh;font-size:3vw}
+  .num{font-size:7vw;font-weight:200;line-height:1.3}
+  .sep{display:inline-block;vertical-align:middle;font-size:6vw;font-weight:200}
+  #activar{margin-top:2vh;width:28vw;height:8vh;font-size:2vw}
+  #activar.on{background:#7ee2a8;color:#0d1117;font-weight:bold}
+  #nota{font-size:1.5vw;color:#9da7b3;margin-top:1vh}
+  #sonando{display:none;position:absolute;z-index:10;top:0;left:0;right:0;bottom:0;background:#0d1117;text-align:center;padding-top:18vh}
+  #sonando div{font-size:14vw;font-weight:200;margin-bottom:8vh}
+  #sonando button{width:32vw;height:18vh;font-size:3vw;margin:0 2vw}
+  #parar{background:#7ee2a8;color:#0d1117}
+  #estado{position:absolute;left:4vw;bottom:2vh;font-size:1.4vw;color:#6e7781}
+</style>
+</head>
+<body>
+<div id="izq">
+  <div id="hora">--:--</div>
+  <div id="fecha"></div>
+  <div id="clima">
+    <div id="temp">--°</div>
+    <div id="cielo"></div>
+    <div id="rango"></div>
+  </div>
+  <div id="foto"><div id="aviso">Fotos</div></div>
+  <div id="estado">Cargando…</div>
+</div>
+<div id="der">
+  <div id="agenda"></div>
+  <div id="alarma">
+    <h2>ALARMA</h2>
+    <div class="col"><button id="hMas">+</button><div class="num" id="aHora">07</div><button id="hMenos">−</button></div>
+    <div class="sep">:</div>
+    <div class="col"><button id="mMas">+</button><div class="num" id="aMin">00</div><button id="mMenos">−</button></div>
+    <br><button id="activar">Activar</button>
+    <div id="nota"></div>
+  </div>
+</div>
+<div id="sonando">
+  <div id="horaAlarma"></div>
+  <button id="posponer">Posponer 9 min</button><button id="parar">Detener</button>
+</div>
+
+<script>
+/* Solo ES5: Safari de iOS 9 */
+(function () {
+  var DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  var ultima = 0, datos = null, diaPintado = '';
+
+  function el(id) { return document.getElementById(id); }
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function param(n) {
+    var m = location.search.match(new RegExp('[?&]' + n + '=([^&]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  var api = param('api'), clave = param('clave');
+
+  function reloj() {
+    var d = new Date();
+    el('hora').textContent = dos(d.getHours()) + ':' + dos(d.getMinutes());
+    var f = DIAS[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()];
+    el('fecha').textContent = f.charAt(0).toUpperCase() + f.slice(1);
+    if (datos && d.toDateString() !== diaPintado) { pintarAgenda(datos.eventos); }
+  }
+
+  function cielo(c) {
+    if (c === 0) return 'Despejado';
+    if (c <= 2) return 'Poco nuboso';
+    if (c === 3) return 'Nublado';
+    if (c <= 48) return 'Niebla';
+    if (c <= 57) return 'Llovizna';
+    if (c <= 67) return 'Lluvia';
+    if (c <= 77) return 'Nieve';
+    if (c <= 82) return 'Chubascos';
+    if (c <= 86) return 'Chubascos de nieve';
+    return 'Tormenta';
+  }
+
+  function nodo(tag, clase, texto) {
+    var n = document.createElement(tag);
+    n.className = clase;
+    n.textContent = texto;
+    return n;
+  }
+
+  function pintarAgenda(eventos) {
+    var caja = el('agenda'), hoy = new Date(), grupo = '', i;
+    diaPintado = hoy.toDateString();
+    caja.innerHTML = '';
+    for (i = 0; i < eventos.length; i++) {
+      var e = eventos[i], ini = new Date(e.inicio), fin = new Date(e.fin);
+      if (fin <= hoy) continue;
+      var esHoy = ini <= hoy || ini.toDateString() === hoy.toDateString();
+      var g = esHoy ? 'HOY' : 'PRÓXIMOS DÍAS';
+      if (g !== grupo) { caja.appendChild(nodo('h2', '', g)); grupo = g; }
+      var cuando = esHoy ? '' : DIAS[ini.getDay()].slice(0, 3) + ' ' + ini.getDate() + ' · ';
+      cuando += e.todoElDia ? 'Todo el día' :
+        dos(ini.getHours()) + ':' + dos(ini.getMinutes()) + ' – ' + dos(fin.getHours()) + ':' + dos(fin.getMinutes());
+      var caj = nodo('div', 'ev', e.titulo);
+      caj.appendChild(nodo('div', 'cuando', cuando));
+      caja.appendChild(caj);
+    }
+    if (!grupo) caja.appendChild(nodo('h2', '', 'SIN EVENTOS PRÓXIMOS'));
+    while (caja.lastChild && caja.lastChild.offsetTop + caja.lastChild.offsetHeight > caja.clientHeight) {
+      caja.removeChild(caja.lastChild);
+    }
+    if (caja.lastChild && caja.lastChild.tagName === 'H2' && grupo) caja.removeChild(caja.lastChild);
+  }
+
+  function pintar(d) {
+    datos = d;
+    if (d.clima) {
+      el('temp').textContent = Math.round(d.clima.temp) + '°';
+      el('cielo').textContent = cielo(d.clima.codigo) + ' · ' + d.clima.lugar;
+      el('rango').textContent = 'Máx. ' + Math.round(d.clima.max) + '°  Mín. ' + Math.round(d.clima.min) + '°';
+    }
+    pintarAgenda(d.eventos);
+  }
+
+  /* JSONP: evita problemas de CORS con Apps Script */
+  window.recibir = function (d) {
+    if (d.error) { el('estado').textContent = 'Error: ' + d.error; return; }
+    ultima = new Date().getTime();
+    pintar(d);
+    var h = new Date();
+    el('estado').textContent = 'Actualizado ' + dos(h.getHours()) + ':' + dos(h.getMinutes());
+  };
+
+  function actualizar() {
+    var viejo = el('jsonp');
+    if (viejo) viejo.parentNode.removeChild(viejo);
+    var s = document.createElement('script');
+    s.id = 'jsonp';
+    s.src = api + '?callback=recibir&clave=' + encodeURIComponent(clave) + '&t=' + new Date().getTime();
+    s.onerror = function () {
+      el('estado').textContent = ultima ? 'Sin conexión, mostrando datos anteriores' : 'Sin conexión';
+    };
+    document.body.appendChild(s);
+  }
+
+  var fotoAnterior = '';
+  window.recibirFoto = function (f) {
+    if (f.src) {
+      fotoAnterior = f.id;
+      el('foto').style.backgroundImage = 'url("' + f.src + '")';
+      el('aviso').textContent = '';
+    } else if (f.vacia) {
+      el('foto').style.backgroundImage = 'none';
+      el('aviso').textContent = 'La carpeta de fotos está vacía';
+    } else if (!fotoAnterior) {
+      el('aviso').textContent = 'Fotos: ' + f.error;
+    }
+  };
+
+  function cambiarFoto() {
+    var viejo = el('jsonpFoto');
+    if (viejo) viejo.parentNode.removeChild(viejo);
+    var s = document.createElement('script');
+    s.id = 'jsonpFoto';
+    s.src = api + '?accion=foto&callback=recibirFoto&clave=' + encodeURIComponent(clave) +
+      '&anterior=' + encodeURIComponent(fotoAnterior) + '&t=' + new Date().getTime();
+    document.body.appendChild(s);
+  }
+
+  /* ---- Alarma: se repite cada día mientras esté activada ---- */
+  var alarma = { h: 7, m: 0, activa: false };
+  try { alarma = JSON.parse(localStorage.getItem('alarma')) || alarma; } catch (e) {}
+  var audio = null, sonidoListo = false, pitidos = null, pospuesta = 0, disparada = '', inicioSonido = 0;
+
+  function guardarAlarma() {
+    try { localStorage.setItem('alarma', JSON.stringify(alarma)); } catch (e) {}
+  }
+
+  function pintarAlarma() {
+    el('aHora').textContent = dos(alarma.h);
+    el('aMin').textContent = dos(alarma.m);
+    el('activar').textContent = alarma.activa ? 'Activada' : 'Activar';
+    el('activar').className = alarma.activa ? 'on' : '';
+    el('nota').textContent = !alarma.activa ? '' :
+      (sonidoListo ? 'Suena todos los días' : 'Toca la pantalla para habilitar el sonido');
+  }
+
+  function pitido(cuando) {
+    var o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880;
+    g.gain.value = cuando === undefined ? 0 : 0.8;
+    o.connect(g);
+    g.connect(audio.destination);
+    var t = audio.currentTime + (cuando || 0);
+    o.start(t);
+    o.stop(t + 0.18);
+  }
+
+  /* iOS solo permite sonido después de que el usuario toque la pantalla */
+  function habilitarSonido() {
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    if (!audio) audio = new C();
+    if (audio.state === 'suspended' && audio.resume) audio.resume();
+    pitido();
+    sonidoListo = true;
+    pintarAlarma();
+  }
+  document.addEventListener('touchend', habilitarSonido, false);
+  document.addEventListener('click', habilitarSonido, false);
+
+  function rafaga() {
+    if (new Date().getTime() - inicioSonido > 5 * 60 * 1000) { parar(); return; }
+    if (audio) { pitido(0.01); pitido(0.3); pitido(0.59); }
+  }
+
+  function sonar() {
+    if (pitidos) return;
+    inicioSonido = new Date().getTime();
+    el('horaAlarma').textContent = el('hora').textContent;
+    el('sonando').style.display = 'block';
+    rafaga();
+    pitidos = setInterval(rafaga, 1500);
+  }
+
+  function parar() {
+    clearInterval(pitidos);
+    pitidos = null;
+    el('sonando').style.display = 'none';
+  }
+
+  function revisarAlarma() {
+    var d = new Date(), marca = d.toDateString() + ' ' + alarma.h + ':' + alarma.m;
+    if (pospuesta && d.getTime() >= pospuesta) { pospuesta = 0; sonar(); }
+    if (alarma.activa && d.getHours() === alarma.h && d.getMinutes() === alarma.m && disparada !== marca) {
+      disparada = marca;
+      sonar();
+    }
+    el('horaAlarma').textContent = el('hora').textContent;
+  }
+
+  function ajustar(campo, paso, max) {
+    alarma[campo] = (alarma[campo] + paso + max) % max;
+    disparada = '';
+    pospuesta = 0;
+    guardarAlarma();
+    pintarAlarma();
+  }
+  el('hMas').onclick = function () { ajustar('h', 1, 24); };
+  el('hMenos').onclick = function () { ajustar('h', -1, 24); };
+  el('mMas').onclick = function () { ajustar('m', 5, 60); };
+  el('mMenos').onclick = function () { ajustar('m', -5, 60); };
+  el('activar').onclick = function () {
+    alarma.activa = !alarma.activa;
+    disparada = '';
+    pospuesta = 0;
+    guardarAlarma();
+    pintarAlarma();
+  };
+  el('parar').onclick = parar;
+  el('posponer').onclick = function () {
+    parar();
+    pospuesta = new Date().getTime() + 9 * 60 * 1000;
+  };
+  pintarAlarma();
+  setInterval(revisarAlarma, 1000);
+
+  function demo() {
+    function a(dias, h, m) { var d = new Date(); d.setDate(d.getDate() + dias); d.setHours(h, m, 0, 0); return d.getTime(); }
+    pintar({
+      clima: { temp: 7, codigo: 2, max: 9, min: 1, lugar: 'Huesca' },
+      eventos: [
+        { titulo: 'Reunión de coordinación', inicio: a(0, 0, 0), fin: a(0, 23, 59), todoElDia: true },
+        { titulo: 'Preparar informe semanal', inicio: a(1, 16, 0), fin: a(1, 17, 0), todoElDia: false },
+        { titulo: 'Año Nuevo', inicio: a(2, 0, 0), fin: a(3, 0, 0), todoElDia: true }
+      ]
+    });
+    el('estado').textContent = 'MODO DEMOSTRACIÓN · datos ficticios';
+  }
+
+  reloj();
+  setInterval(reloj, 1000);
+  if (api) {
+    actualizar();
+    setInterval(actualizar, 5 * 60 * 1000);
+    cambiarFoto();
+    setInterval(cambiarFoto, 60 * 1000);
+  } else {
+    demo();
+  }
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, false);
+}());
+</script>
+</body>
+</html>
